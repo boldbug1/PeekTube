@@ -8,6 +8,7 @@ from email.policy import default as email_default_policy
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import mimetypes
 from pathlib import Path
@@ -18,6 +19,8 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
 
+from PIL import Image, UnidentifiedImageError
+
 from video_search.embedder import MODEL_PRESETS, MultimodalEmbedder
 from video_search.index import (
     IMAGE_EXTENSIONS,
@@ -27,10 +30,13 @@ from video_search.index import (
     search_frames,
 )
 from yt_frames.extractor import extract_frames
-from yt_frames.youtube import parse_duration, probe_video
+from yt_frames.youtube import parse_duration, probe_video, validate_youtube_url
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+MAX_JSON_BYTES = 64 * 1024
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_QUERY_CHARS = 300
 
 
 def _infer_youtube_id(url: str) -> str | None:
@@ -89,6 +95,42 @@ def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str]
             charset = part.get_content_charset() or "utf-8"
             fields[name] = payload.decode(charset, errors="replace")
     return fields, files
+
+
+def _validate_image_bytes(payload: bytes) -> None:
+    """Verify uploaded bytes represent a valid image (rejects fake extensions/corrupt files)."""
+    if not payload:
+        raise ValueError("Uploaded image is empty.")
+    try:
+        with Image.open(io.BytesIO(payload)) as img:
+            img.verify()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("Invalid or corrupted image file.") from exc
+
+
+def _validate_top_k(raw_k: Any) -> int | None:
+    if raw_k in (None, "", 0, "0"):
+        return None
+    k = int(raw_k)
+    if k < 1 or k > 500:
+        raise ValueError("top_k must be between 1 and 500.")
+    return k
+
+
+def _validate_max_height(raw_h: Any) -> int:
+    h = int(raw_h or 144)
+    if h < 144 or h > 2160:
+        raise ValueError("max_height must be between 144 and 2160.")
+    return h
+
+
+def _validate_query_text(raw_query: Any) -> str:
+    query = str(raw_query or "").strip()
+    if not query:
+        raise ValueError("Search text is required.")
+    if len(query) > MAX_QUERY_CHARS:
+        raise ValueError(f"Search text is too long (max {MAX_QUERY_CHARS} characters).")
+    return query
 
 
 def _safe_child_dir(root: Path, child_name: str) -> Path:
@@ -248,15 +290,22 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _read_body(self) -> bytes:
+    def _read_body(self, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
         length = int(self.headers.get("Content-Length") or 0)
+        if length < 0:
+            raise ValueError("Invalid Content-Length header.")
+        if length > max_bytes:
+            raise ValueError(f"Request payload too large (max {max_bytes // (1024 * 1024)} MB).")
         return self.rfile.read(length) if length > 0 else b""
 
     def _read_json(self) -> dict[str, Any]:
-        body = self._read_body()
+        body = self._read_body(max_bytes=MAX_JSON_BYTES)
         if not body:
             return {}
-        return json.loads(body.decode("utf-8"))
+        data = json.loads(body.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object.")
+        return data
 
     def do_GET(self) -> None:  # noqa: N802
         path = unquote(self.path.split("?", 1)[0])
@@ -314,18 +363,17 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
                 ctype = self.headers.get("Content-Type") or ""
                 if "multipart/form-data" in ctype:
                     fields, files = parse_multipart_form(ctype, self._read_body())
-                    url = str(fields.get("url") or "").strip()
+                    url = validate_youtube_url(str(fields.get("url") or ""))
                     duration = fields.get("duration") or "full"
-                    max_height = int(fields.get("max_height") or 144)
+                    parse_duration(duration)
+                    max_height = _validate_max_height(fields.get("max_height"))
                     model = str(fields.get("model") or "siglip2")
-                    raw_k = fields.get("top_k", "12")
-                    top_k = None if raw_k in ("", "0") else int(raw_k)
-                    if not url:
-                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "YouTube link is required."})
-                        return
+                    top_k = _validate_top_k(fields.get("top_k", "12"))
                     if "file" not in files:
                         self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Image file is required."})
                         return
+                    filename, payload = files["file"]
+                    _validate_image_bytes(payload)
                     vid = _infer_youtube_id(url) or probe_video(url, max_height=max_height).video_id
                     target_dir = _safe_child_dir_or_new(self.state.frames_root, vid)
                     if _needs_extract(target_dir, duration):
@@ -336,8 +384,9 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
                             output_dir=target_dir,
                             overwrite=True,
                         )
-                    filename, payload = files["file"]
-                    suffix = Path(filename).suffix or ".jpg"
+                    suffix = Path(filename).suffix.lower()
+                    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+                        suffix = ".jpg"
                     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                         tmp.write(payload)
                         tmp_path = Path(tmp.name)
@@ -356,20 +405,14 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
                     return
 
                 data = self._read_json()
-                url = str(data.get("url") or "").strip()
-                if not url:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "YouTube link is required."})
-                    return
+                url = validate_youtube_url(str(data.get("url") or ""))
                 duration = data.get("duration") or "full"
-                max_height = int(data.get("max_height") or 144)
+                parse_duration(duration)
+                max_height = _validate_max_height(data.get("max_height"))
                 model = str(data.get("model") or "siglip2")
-                raw_k = data.get("top_k", 12)
-                top_k = None if raw_k in (None, 0, "0") else int(raw_k)
-                query = str(data.get("query") or "").strip()
+                top_k = _validate_top_k(data.get("top_k", 12))
                 frame_file = str(data.get("frame_file") or "").strip()
-                if not query and not frame_file:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Enter a search query or image."})
-                    return
+                query = _validate_query_text(data.get("query")) if not frame_file else ""
 
                 vid = _infer_youtube_id(url) or probe_video(url, max_height=max_height).video_id
                 target_dir = _safe_child_dir_or_new(self.state.frames_root, vid)
@@ -407,13 +450,11 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
 
             if path == "/api/extract":
                 data = self._read_json()
-                url = str(data.get("url") or "").strip()
-                if not url:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "YouTube URL is required."})
-                    return
+                url = validate_youtube_url(str(data.get("url") or ""))
                 duration = data.get("duration") or "full"
+                parse_duration(duration)
                 start = data.get("start") or None
-                max_height = int(data.get("max_height") or 144)
+                max_height = _validate_max_height(data.get("max_height"))
                 model = str(data.get("model") or "siglip2")
 
                 info = probe_video(url, max_height=max_height)
@@ -461,13 +502,9 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
             if path == "/api/search/text":
                 data = self._read_json()
                 vid = str(data.get("video_id") or "")
-                query = str(data.get("query") or "").strip()
-                if not query:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Search text is required."})
-                    return
+                query = _validate_query_text(data.get("query"))
                 model = str(data.get("model") or "siglip2")
-                raw_k = data.get("top_k", 12)
-                top_k = None if raw_k in (None, 0, "0") else int(raw_k)
+                top_k = _validate_top_k(data.get("top_k", 12))
                 min_score = float(data["min_score"]) if data.get("min_score") not in (None, "") else None
                 folder = _safe_child_dir(self.state.frames_root, vid)
                 embedder = self.state.get_embedder(model)
@@ -488,8 +525,7 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
                     fields, files = parse_multipart_form(ctype, self._read_body())
                     vid = str(fields.get("video_id") or "")
                     model = str(fields.get("model") or "siglip2")
-                    raw_k = fields.get("top_k", "12")
-                    top_k = None if raw_k in ("", "0") else int(raw_k)
+                    top_k = _validate_top_k(fields.get("top_k", "12"))
                     min_score = (
                         float(fields["min_score"])
                         if fields.get("min_score") not in (None, "")
@@ -499,9 +535,12 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
                         self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Image file is required."})
                         return
                     filename, payload = files["file"]
+                    _validate_image_bytes(payload)
                     folder = _safe_child_dir(self.state.frames_root, vid)
                     embedder = self.state.get_embedder(model)
-                    suffix = Path(filename).suffix or ".jpg"
+                    suffix = Path(filename).suffix.lower()
+                    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+                        suffix = ".jpg"
                     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                         tmp.write(payload)
                         tmp_path = Path(tmp.name)

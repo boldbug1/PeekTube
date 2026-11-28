@@ -16,6 +16,11 @@
   box-sizing: border-box;
 }
 
+/* Guarantee hidden attribute overrides author display:flex/grid rules */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   min-block-size: 100dvb;

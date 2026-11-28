@@ -15,6 +15,30 @@ _HMS_RE = re.compile(
     r"^(?:(?P<hours>\d+):)?(?P<minutes>\d{1,2}):(?P<seconds>\d{1,2}(?:\.\d+)?)$"
 )
 _YT_TIME_RE = re.compile(r"(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?:(?P<s>\d+(?:\.\d+)?)s)?$")
+_YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+    "www.youtu.be",
+}
+
+
+def validate_youtube_url(url: str) -> str:
+    """Validate that a user-supplied URL is an HTTP(S) YouTube link (blocks SSRF/flag injection)."""
+    cleaned = url.strip()
+    if not cleaned or cleaned.startswith("-"):
+        raise ValueError("Please enter a valid YouTube URL.")
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError("YouTube URL must start with http:// or https://.")
+    host = (parsed.hostname or "").lower()
+    if host not in _YOUTUBE_HOSTS:
+        raise ValueError("Only youtube.com and youtu.be links are supported.")
+    if host in {"youtu.be", "www.youtu.be"} and not parsed.path.strip("/"):
+        raise ValueError("Incomplete youtu.be link (missing video ID).")
+    return cleaned
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +176,7 @@ def _extract_selected_stream(payload: dict) -> dict:
 
 def probe_video(url: str, max_height: int = 144) -> VideoInfo:
     """Resolve YouTube video metadata and direct video stream URL without downloading media."""
+    safe_url = validate_youtube_url(url)
     yt_dlp = ensure_binary("yt-dlp")
     selector = build_format_selector(max_height)
 
@@ -162,7 +187,8 @@ def probe_video(url: str, max_height: int = 144) -> VideoInfo:
         "--no-warnings",
         "-f",
         selector,
-        url.strip(),
+        "--",
+        safe_url,
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:

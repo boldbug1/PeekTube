@@ -348,6 +348,7 @@ def _fallback_download_and_extract(
         f"*{start_s:.3f}-{end_s:.3f}",
         "-o",
         out_template,
+        "--",
         info.source_url,
     ]
     proc = subprocess.run(section_cmd, capture_output=True, text=True, check=False)
@@ -365,6 +366,7 @@ def _fallback_download_and_extract(
             selector,
             "-o",
             out_template,
+            "--",
             info.source_url,
         ]
         proc2 = subprocess.run(full_cmd, capture_output=True, text=True, check=False)

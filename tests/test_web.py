@@ -173,7 +173,43 @@ class TestWebServer(unittest.TestCase):
                     self.assertEqual(ask_resp["video_id"], "demoVid1234")
                     self.assertEqual(ask_resp["hits"][0]["timestamp_s"], 0.0)
 
-                # 7. Media serving + path traversal protection
+                # 7. Reject malicious/invalid inputs on /api/ask
+                for bad_payload in (
+                    {"url": "https://evil.com/watch?v=demoVid1234", "duration": "full", "query": "test"},
+                    {"url": "https://youtu.be/demoVid1234", "duration": "dwdwd", "query": "test"},
+                    {"url": "--exec=calc", "duration": "full", "query": "test"},
+                ):
+                    bad_req = Request(
+                        f"{base_url}/api/ask",
+                        data=json.dumps(bad_payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with self.assertRaises(HTTPError) as ctx:
+                        urlopen(bad_req)
+                    self.assertEqual(ctx.exception.code, 400)
+
+                # Reject fake image upload
+                bad_mp = (
+                    f"--{boundary}\r\n"
+                    'Content-Disposition: form-data; name="url"\r\n\r\n'
+                    "https://youtu.be/demoVid1234\r\n"
+                    f"--{boundary}\r\n"
+                    'Content-Disposition: form-data; name="file"; filename="evil.jpg"\r\n'
+                    "Content-Type: image/jpeg\r\n\r\n"
+                ).encode("utf-8") + b"not-a-real-image" + f"\r\n--{boundary}--\r\n".encode("utf-8")
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(
+                        Request(
+                            f"{base_url}/api/ask",
+                            data=bad_mp,
+                            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                            method="POST",
+                        )
+                    )
+                self.assertEqual(ctx.exception.code, 400)
+
+                # 8. Media serving + path traversal protection
                 with urlopen(f"{base_url}/media/demoVid1234/frame_000001_00000s.jpg") as r:
                     self.assertEqual(r.status, 200)
                 with self.assertRaises(HTTPError) as ctx:

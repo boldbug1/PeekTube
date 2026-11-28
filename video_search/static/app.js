@@ -50,6 +50,65 @@ async function apiJson(url, options = {}) {
   return payload;
 }
 
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'youtu.be',
+  'www.youtu.be',
+]);
+const DURATION_RE = /^(full|\d+(?:\.\d+)?|\d{1,2}:\d{2}(?::\d{2})?)$/i;
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
+function validateYoutubeInput() {
+  const raw = el.ytUrlInput.value.trim();
+  let msg = '';
+  if (!raw) {
+    msg = 'Enter a YouTube link.';
+  } else {
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+        msg = 'Link must start with https:// or http://.';
+      } else if (!YOUTUBE_HOSTS.has(u.hostname.toLowerCase())) {
+        msg = 'Only youtube.com or youtu.be links are allowed.';
+      } else if (u.hostname.toLowerCase().endsWith('youtu.be') && !u.pathname.replace(/^\/+/, '')) {
+        msg = 'Incomplete youtu.be link.';
+      }
+    } catch {
+      msg = 'Enter a valid YouTube URL.';
+    }
+  }
+  el.ytUrlInput.setCustomValidity(msg);
+  el.ytUrlInput.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  return !msg;
+}
+
+function validateDurationInput() {
+  const raw = el.ytDurationInput.value.trim();
+  let msg = '';
+  if (!raw || !DURATION_RE.test(raw)) {
+    msg = 'Use "full", seconds (e.g. 60), or MM:SS (e.g. 01:30).';
+  } else if (raw.toLowerCase() !== 'full' && !raw.includes(':') && Number(raw) <= 0) {
+    msg = 'Duration must be greater than 0.';
+  }
+  el.ytDurationInput.setCustomValidity(msg);
+  el.ytDurationInput.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  return !msg;
+}
+
+function validateImageFile(file) {
+  if (!file) return 'Drop or choose an image.';
+  if (file.type && !file.type.startsWith('image/')) {
+    return 'Only image files (JPG, PNG, WebP) are allowed.';
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return 'Image must be 15 MB or smaller.';
+  }
+  return '';
+}
+
 function setMode(mode) {
   state.mode = mode;
   const isText = mode === 'text';
@@ -61,6 +120,8 @@ function setMode(mode) {
   el.textInputBox.hidden = !isText;
   el.imageInputBox.hidden = isText;
   el.textQueryInput.required = isText;
+  el.textQueryInput.disabled = !isText;
+  el.imageFileInput.disabled = isText;
 
   if (isText) {
     el.textQueryInput.focus();
@@ -179,6 +240,20 @@ async function searchSimilarFrame(frameFile) {
 el.navTextBtn.addEventListener('click', () => setMode('text'));
 el.navImageBtn.addEventListener('click', () => setMode('image'));
 
+el.ytUrlInput.addEventListener('blur', () => {
+  if (el.ytUrlInput.value.trim()) validateYoutubeInput();
+});
+el.ytUrlInput.addEventListener('input', () => {
+  el.ytUrlInput.setCustomValidity('');
+  el.ytUrlInput.setAttribute('aria-invalid', 'false');
+});
+
+el.ytDurationInput.addEventListener('blur', validateDurationInput);
+el.ytDurationInput.addEventListener('input', () => {
+  el.ytDurationInput.setCustomValidity('');
+  el.ytDurationInput.setAttribute('aria-invalid', 'false');
+});
+
 el.textQueryInput.addEventListener('keydown', (e) => {
   if (e.isComposing) return;
 });
@@ -187,12 +262,22 @@ function showQueryImagePreview(file) {
   if (!file) {
     el.dropzoneEmpty.hidden = false;
     el.dropzonePreview.hidden = true;
+    el.queryThumb.removeAttribute('src');
+    return;
+  }
+  const err = validateImageFile(file);
+  if (err) {
+    el.imageFileInput.value = '';
+    el.dropzoneEmpty.hidden = false;
+    el.dropzonePreview.hidden = true;
+    setStatus(err, 'error');
     return;
   }
   el.queryFilename.textContent = file.name;
   el.queryThumb.src = URL.createObjectURL(file);
   el.dropzoneEmpty.hidden = true;
   el.dropzonePreview.hidden = false;
+  setStatus('Image ready', 'idle');
 }
 
 el.imageFileInput.addEventListener('change', () => {
@@ -222,15 +307,20 @@ el.dropzone.addEventListener('drop', (e) => {
 
 el.askForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!el.askForm.reportValidity()) return;
+  const urlOk = validateYoutubeInput();
+  const durOk = validateDurationInput();
+  if (!urlOk || !durOk || !el.askForm.reportValidity()) return;
 
   const url = el.ytUrlInput.value.trim();
   const duration = el.ytDurationInput.value.trim() || 'full';
   state.currentUrl = url;
 
-  if (state.mode === 'image' && !el.imageFileInput.files[0]) {
-    setStatus('Drop or choose an image', 'error');
-    return;
+  if (state.mode === 'image') {
+    const imgErr = validateImageFile(el.imageFileInput.files[0]);
+    if (imgErr) {
+      setStatus(imgErr, 'error');
+      return;
+    }
   }
 
   el.searchSubmitBtn.disabled = true;
@@ -288,3 +378,5 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
     if (pressedOutside && outside(e, el.dialog)) el.dialog.close();
   });
 }
+
+setMode('text');

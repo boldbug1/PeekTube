@@ -71,6 +71,7 @@
               id="text-query"
               name="query"
               placeholder="smiling male"
+              maxlength="300"
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
@@ -82,7 +83,7 @@
           <div id="image-input-box" class="mode-box" hidden>
             <span class="mode-label">Reference image</span>
             <label for="image-file" id="dropzone" class="plus-dropzone">
-              <input type="file" id="image-file" name="file" accept="image/*" class="visually-hidden">
+              <input type="file" id="image-file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" class="visually-hidden">
               <div id="dropzone-empty" class="plus-empty">
                 <svg class="plus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14"/>
@@ -104,10 +105,12 @@
                 id="yt-duration"
                 name="duration"
                 value="full"
+                placeholder="full"
+                maxlength="16"
                 autocorrect="off"
                 autocapitalize="none"
                 spellcheck="false"
-                title="full, 60, or 01:30"
+                required
               >
             </div>
             <button type="submit" id="search-submit-btn" class="btn btn-primary">Search</button>

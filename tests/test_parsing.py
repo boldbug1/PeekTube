@@ -7,6 +7,7 @@ from yt_frames.youtube import (
     extract_start_from_url,
     parse_duration,
     parse_timestamp,
+    validate_youtube_url,
 )
 
 
@@ -48,6 +49,26 @@ class TestParsing(unittest.TestCase):
         self.assertIn("vcodec^=avc1", selector)
         with self.assertRaises(ValueError):
             build_format_selector(0)
+
+    def test_validate_youtube_url(self) -> None:
+        self.assertEqual(
+            validate_youtube_url(" https://youtu.be/jNQXAC9IVRw "),
+            "https://youtu.be/jNQXAC9IVRw",
+        )
+        self.assertEqual(
+            validate_youtube_url("https://www.youtube.com/watch?v=jNQXAC9IVRw"),
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+        )
+        for bad in (
+            "",
+            "file:///etc/passwd",
+            "http://127.0.0.1:8000/secret",
+            "https://evil.com/watch?v=123",
+            "--exec=calc",
+            "https://youtu.be/",
+        ):
+            with self.assertRaises(ValueError):
+                validate_youtube_url(bad)
 
 
 if __name__ == "__main__":
