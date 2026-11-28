@@ -201,7 +201,7 @@ body {
 
 .ask-form input[type="url"],
 .ask-form input[type="search"],
-.duration-inline input[type="text"] {
+.duration-inline select {
   font: inherit;
   font-size: max(0.95rem, 1em);
   color: var(--text);
@@ -284,12 +284,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  width: 112px;
+  min-width: 150px;
 }
 
-.duration-inline input[type="text"] {
+.duration-inline select {
   min-height: 44px;
   padding: 0.45rem 0.7rem;
+  cursor: pointer;
 }
 
 /* Buttons */

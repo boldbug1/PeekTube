@@ -58,7 +58,6 @@ const YOUTUBE_HOSTS = new Set([
   'youtu.be',
   'www.youtu.be',
 ]);
-const DURATION_RE = /^(full|\d+(?:\.\d+)?|\d{1,2}:\d{2}(?::\d{2})?)$/i;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 function validateYoutubeInput() {
@@ -82,19 +81,6 @@ function validateYoutubeInput() {
   }
   el.ytUrlInput.setCustomValidity(msg);
   el.ytUrlInput.setAttribute('aria-invalid', msg ? 'true' : 'false');
-  return !msg;
-}
-
-function validateDurationInput() {
-  const raw = el.ytDurationInput.value.trim();
-  let msg = '';
-  if (!raw || !DURATION_RE.test(raw)) {
-    msg = 'Use "full", seconds (e.g. 60), or MM:SS (e.g. 01:30).';
-  } else if (raw.toLowerCase() !== 'full' && !raw.includes(':') && Number(raw) <= 0) {
-    msg = 'Duration must be greater than 0.';
-  }
-  el.ytDurationInput.setCustomValidity(msg);
-  el.ytDurationInput.setAttribute('aria-invalid', msg ? 'true' : 'false');
   return !msg;
 }
 
@@ -248,12 +234,6 @@ el.ytUrlInput.addEventListener('input', () => {
   el.ytUrlInput.setAttribute('aria-invalid', 'false');
 });
 
-el.ytDurationInput.addEventListener('blur', validateDurationInput);
-el.ytDurationInput.addEventListener('input', () => {
-  el.ytDurationInput.setCustomValidity('');
-  el.ytDurationInput.setAttribute('aria-invalid', 'false');
-});
-
 el.textQueryInput.addEventListener('keydown', (e) => {
   if (e.isComposing) return;
 });
@@ -308,11 +288,10 @@ el.dropzone.addEventListener('drop', (e) => {
 el.askForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const urlOk = validateYoutubeInput();
-  const durOk = validateDurationInput();
-  if (!urlOk || !durOk || !el.askForm.reportValidity()) return;
+  if (!urlOk || !el.askForm.reportValidity()) return;
 
   const url = el.ytUrlInput.value.trim();
-  const duration = el.ytDurationInput.value.trim() || 'full';
+  const duration = el.ytDurationInput.value || 'full';
   state.currentUrl = url;
 
   if (state.mode === 'image') {
