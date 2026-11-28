@@ -175,6 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     p_ui.add_argument("--port", type=int, default=8000, help="Port number (default: 8000)")
     p_ui.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
+    p_ui.add_argument("-q", "--quiet", action="store_true")
 
     return parser
 
@@ -182,7 +183,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    progress_cb = None if args.quiet else (lambda msg: print(f"[video-search] {msg}", file=sys.stderr, flush=True))
+    quiet = getattr(args, "quiet", False)
+    progress_cb = None if quiet else (lambda msg: print(f"[video-search] {msg}", file=sys.stderr, flush=True))
 
     try:
         if args.command == "index":
@@ -198,6 +200,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"[video-search] Indexed {len(idx.frames)} frames ({idx.model}, dim={idx.embeddings.shape[1]}) "
                     f"-> {FrameIndex.index_dir_for(idx.frames_dir)}"
                 )
+            return 0
+
+        if args.command == "ui":
+            serve_ui(
+                frames_root=args.frames_dir,
+                host=args.host,
+                port=args.port,
+                open_browser=not args.no_open,
+            )
             return 0
 
         top_k = None if args.top_k == 0 else args.top_k
@@ -267,15 +278,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 progress_cb=progress_cb,
             )
             _print_response(resp, as_json=args.json)
-            return 0
-
-        if args.command == "ui":
-            serve_ui(
-                frames_root=args.frames_dir,
-                host=args.host,
-                port=args.port,
-                open_browser=not args.no_open,
-            )
             return 0
 
     except Exception as exc:

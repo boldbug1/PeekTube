@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 from PIL import Image
 
+from video_search.cli import main as cli_main
 from video_search.embedder import l2_normalize
 from video_search.web import create_server, parse_multipart_form
 
@@ -164,6 +165,17 @@ class TestWebServer(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_cli_ui_subcommand(self) -> None:
+        with unittest.mock.patch("video_search.cli.serve_ui") as mock_serve:
+            rc = cli_main(["ui", "--no-open", "--port", "8123"])
+            self.assertEqual(rc, 0)
+            mock_serve.assert_called_once_with(
+                frames_root="./frames",
+                host="127.0.0.1",
+                port=8123,
+                open_browser=False,
+            )
 
 
 if __name__ == "__main__":
