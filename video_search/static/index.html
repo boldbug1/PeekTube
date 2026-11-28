@@ -10,17 +10,17 @@
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
-  <div class="app-shell">
-    <!-- Floating Vertical Pill Sidebar -->
-    <nav class="side-dock-wrap" aria-label="Input mode">
+  <main class="wireframe-shell">
+    <!-- Left: Floating Pill Sidebar (Text / Image switch) -->
+    <nav class="side-dock-wrap" aria-label="Search input type">
       <div class="side-dock">
         <button
           type="button"
           id="nav-text-btn"
           class="dock-btn is-active"
-          aria-label="Text search"
+          aria-label="Text input"
           aria-pressed="true"
-          title="Search by text"
+          title="Text input"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -32,9 +32,9 @@
           type="button"
           id="nav-image-btn"
           class="dock-btn"
-          aria-label="Image search"
+          aria-label="Image input"
           aria-pressed="false"
-          title="Search by image"
+          title="Image input"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3"/>
@@ -42,130 +42,91 @@
             <path d="m21 15-5-5L5 21"/>
           </svg>
         </button>
-
-        <div class="dock-divider" aria-hidden="true"></div>
-
-        <button
-          type="button"
-          id="nav-extract-btn"
-          class="dock-btn"
-          aria-label="Extract YouTube video"
-          title="Extract a YouTube video"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-            <path d="M12 11v6M9 14h6"/>
-          </svg>
-        </button>
       </div>
     </nav>
 
-    <!-- Minimal Focused Workspace -->
-    <main class="workspace">
-      <header class="minimal-bar">
-        <div class="video-picker">
-          <label for="video-select" class="visually-hidden">Video</label>
-          <select id="video-select" name="video_id" aria-label="Select video"></select>
-        </div>
-        <span id="global-status" class="status-text" role="status" aria-live="polite">Ready</span>
-      </header>
+    <!-- Middle: Link + Input Box -->
+    <section class="input-panel" aria-label="YouTube link and query">
+      <search>
+        <form id="ask-form" class="ask-form">
+          <div class="field-group">
+            <label for="yt-url">YouTube link</label>
+            <input
+              type="url"
+              id="yt-url"
+              name="url"
+              placeholder="https://www.youtube.com/watch?v=..."
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
+              required
+            >
+          </div>
 
-      <section class="search-stage" aria-label="Search frames">
-        <search>
-          <!-- Text Input -->
-          <form id="text-search-form" class="pill-form">
-            <label for="text-query" class="visually-hidden">Search frames by text</label>
+          <div id="text-input-box" class="mode-box">
+            <label for="text-query">What to find</label>
             <input
               type="search"
               id="text-query"
               name="query"
-              placeholder="Describe a moment (e.g. smiling male)…"
+              placeholder="smiling male"
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
               enterkeyhint="search"
               required
-              autofocus
             >
-            <button type="submit" id="text-search-btn" class="btn btn-primary">Search</button>
-          </form>
+          </div>
 
-          <!-- Image Input -->
-          <form id="image-search-form" class="image-form" hidden>
-            <label for="image-file" id="dropzone" class="dropzone">
-              <input type="file" id="image-file" name="file" accept="image/*" class="visually-hidden" required>
-              <div id="dropzone-empty" class="dropzone-empty">
-                <span>Drop an image here or <strong>browse</strong></span>
+          <div id="image-input-box" class="mode-box" hidden>
+            <span class="mode-label">Reference image</span>
+            <label for="image-file" id="dropzone" class="plus-dropzone">
+              <input type="file" id="image-file" name="file" accept="image/*" class="visually-hidden">
+              <div id="dropzone-empty" class="plus-empty">
+                <svg class="plus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14"/>
+                </svg>
+                <span>Drop or choose image</span>
               </div>
-              <div id="dropzone-preview" class="dropzone-preview" hidden>
+              <div id="dropzone-preview" class="plus-preview" hidden>
                 <img id="query-thumb" src="" alt="Selected query image">
                 <span id="query-filename"></span>
               </div>
             </label>
-            <button type="submit" id="image-search-btn" class="btn btn-primary">Search</button>
-          </form>
-        </search>
-      </section>
+          </div>
 
-      <!-- Results -->
-      <section class="results-stage" aria-label="Search results">
-        <div id="spans-list" class="spans-list" hidden></div>
-        <div id="hits-grid" class="hits-grid"></div>
-      </section>
-    </main>
-  </div>
-
-  <!-- Extract YouTube Video Dialog -->
-  <dialog id="extract-dialog" closedby="any" aria-labelledby="extract-title">
-    <div class="dialog-shell">
-      <div class="dialog-header">
-        <h1 id="extract-title" class="dialog-title">Extract YouTube Video</h1>
-        <form method="dialog">
-          <button type="submit" value="close" class="btn btn-ghost btn-sm">Close</button>
+          <div class="form-footer">
+            <div class="duration-inline">
+              <label for="yt-duration">Duration</label>
+              <input
+                type="text"
+                id="yt-duration"
+                name="duration"
+                value="full"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                title="full, 60, or 01:30"
+              >
+            </div>
+            <button type="submit" id="search-submit-btn" class="btn btn-primary">Search</button>
+          </div>
         </form>
-      </div>
-      <form id="extract-form" class="extract-form">
-        <div class="field">
-          <label for="yt-url">YouTube URL</label>
-          <input
-            type="url"
-            id="yt-url"
-            name="url"
-            placeholder="https://www.youtube.com/watch?v=..."
-            autocorrect="off"
-            autocapitalize="none"
-            spellcheck="false"
-            required
-            autofocus
-          >
-        </div>
-        <div class="field-row">
-          <div class="field grow">
-            <label for="yt-duration">Duration</label>
-            <input
-              type="text"
-              id="yt-duration"
-              name="duration"
-              value="full"
-              autocorrect="off"
-              autocapitalize="none"
-              spellcheck="false"
-            >
-          </div>
-          <div class="field grow">
-            <label for="yt-height">Quality</label>
-            <select id="yt-height" name="max_height">
-              <option value="144" selected>144p (Fast)</option>
-              <option value="360">360p</option>
-              <option value="480">480p</option>
-              <option value="720">720p</option>
-            </select>
-          </div>
-        </div>
-        <button type="submit" id="extract-submit-btn" class="btn btn-primary">Extract &amp; Index</button>
-      </form>
-    </div>
-  </dialog>
+      </search>
+    </section>
+
+    <!-- Right: Frames Panel -->
+    <section class="frames-panel" aria-labelledby="frames-heading">
+      <header class="frames-header">
+        <h1 id="frames-heading" class="frames-title">Frames</h1>
+        <span id="global-status" class="status-text" role="status" aria-live="polite">Paste a YouTube link to search</span>
+      </header>
+
+      <div id="spans-list" class="spans-list" hidden></div>
+      <div id="hits-grid" class="hits-grid"></div>
+    </section>
+  </main>
 
   <!-- Frame Preview Lightbox -->
   <dialog id="preview-dialog" closedby="any" aria-labelledby="dialog-title">

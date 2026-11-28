@@ -11,10 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 from pathlib import Path
+import re
 import tempfile
 import threading
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
 
 from video_search.embedder import MODEL_PRESETS, MultimodalEmbedder
@@ -26,9 +27,45 @@ from video_search.index import (
     search_frames,
 )
 from yt_frames.extractor import extract_frames
-from yt_frames.youtube import probe_video
+from yt_frames.youtube import parse_duration, probe_video
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def _infer_youtube_id(url: str) -> str | None:
+    text = url.strip()
+    if _YT_ID_RE.match(text):
+        return text
+    parsed = urlparse(text)
+    if parsed.netloc in {"youtu.be", "www.youtu.be"}:
+        cand = parsed.path.strip("/").split("/")[0]
+        return cand if _YT_ID_RE.match(cand) else None
+    qs = parse_qs(parsed.query)
+    if "v" in qs and _YT_ID_RE.match(qs["v"][0]):
+        return qs["v"][0]
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) >= 2 and parts[0] in {"shorts", "embed", "live"} and _YT_ID_RE.match(parts[1]):
+        return parts[1]
+    return None
+
+
+def _needs_extract(target_dir: Path, duration: str | int | float | None) -> bool:
+    manifest_path = target_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return True
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not manifest.get("frames"):
+            return True
+        req_dur = parse_duration(duration)
+        ext_dur = float(manifest.get("extracted_duration_s") or 0.0)
+        total_dur = manifest.get("total_duration_s")
+        if req_dur is None:
+            return total_dur is not None and (float(total_dur) - ext_dur) > 2.0
+        return req_dur > ext_dur + 1.5
+    except Exception:
+        return True
 
 
 def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str], dict[str, tuple[str, bytes]]]:
@@ -273,6 +310,101 @@ class VideoSearchHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
         try:
+            if path == "/api/ask":
+                ctype = self.headers.get("Content-Type") or ""
+                if "multipart/form-data" in ctype:
+                    fields, files = parse_multipart_form(ctype, self._read_body())
+                    url = str(fields.get("url") or "").strip()
+                    duration = fields.get("duration") or "full"
+                    max_height = int(fields.get("max_height") or 144)
+                    model = str(fields.get("model") or "siglip2")
+                    raw_k = fields.get("top_k", "12")
+                    top_k = None if raw_k in ("", "0") else int(raw_k)
+                    if not url:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "YouTube link is required."})
+                        return
+                    if "file" not in files:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Image file is required."})
+                        return
+                    vid = _infer_youtube_id(url) or probe_video(url, max_height=max_height).video_id
+                    target_dir = _safe_child_dir_or_new(self.state.frames_root, vid)
+                    if _needs_extract(target_dir, duration):
+                        extract_frames(
+                            url=url,
+                            duration=duration,
+                            max_height=max_height,
+                            output_dir=target_dir,
+                            overwrite=True,
+                        )
+                    filename, payload = files["file"]
+                    suffix = Path(filename).suffix or ".jpg"
+                    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                        tmp.write(payload)
+                        tmp_path = Path(tmp.name)
+                    try:
+                        embedder = self.state.get_embedder(model)
+                        resp = search_frames(
+                            target_dir,
+                            image=tmp_path,
+                            model=model,
+                            top_k=top_k,
+                            embedder=embedder,
+                        )
+                    finally:
+                        tmp_path.unlink(missing_ok=True)
+                    self._send_json(HTTPStatus.OK, _serialize_search_response(vid, resp))
+                    return
+
+                data = self._read_json()
+                url = str(data.get("url") or "").strip()
+                if not url:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "YouTube link is required."})
+                    return
+                duration = data.get("duration") or "full"
+                max_height = int(data.get("max_height") or 144)
+                model = str(data.get("model") or "siglip2")
+                raw_k = data.get("top_k", 12)
+                top_k = None if raw_k in (None, 0, "0") else int(raw_k)
+                query = str(data.get("query") or "").strip()
+                frame_file = str(data.get("frame_file") or "").strip()
+                if not query and not frame_file:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Enter a search query or image."})
+                    return
+
+                vid = _infer_youtube_id(url) or probe_video(url, max_height=max_height).video_id
+                target_dir = _safe_child_dir_or_new(self.state.frames_root, vid)
+                if _needs_extract(target_dir, duration):
+                    extract_frames(
+                        url=url,
+                        duration=duration,
+                        max_height=max_height,
+                        output_dir=target_dir,
+                        overwrite=True,
+                    )
+                embedder = self.state.get_embedder(model)
+                if frame_file:
+                    ref_path = (target_dir / frame_file).resolve()
+                    if ref_path.parent != target_dir or not ref_path.is_file():
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Reference frame not found."})
+                        return
+                    resp = search_frames(
+                        target_dir,
+                        image=ref_path,
+                        model=model,
+                        top_k=top_k,
+                        embedder=embedder,
+                    )
+                else:
+                    resp = search_frames(
+                        target_dir,
+                        text=query,
+                        model=model,
+                        top_k=top_k,
+                        embedder=embedder,
+                    )
+                self._send_json(HTTPStatus.OK, _serialize_search_response(vid, resp))
+                return
+
             if path == "/api/extract":
                 data = self._read_json()
                 url = str(data.get("url") or "").strip()

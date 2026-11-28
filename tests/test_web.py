@@ -67,7 +67,7 @@ class TestWebServer(unittest.TestCase):
     def test_api_endpoints_and_static_ui(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             frames_root = Path(tmp) / "frames"
-            vid_dir = frames_root / "demoVid"
+            vid_dir = frames_root / "demoVid1234"
             vid_dir.mkdir(parents=True)
 
             _save_jpeg(vid_dir / "frame_000001_00000s.jpg", (250, 10, 10))
@@ -75,9 +75,9 @@ class TestWebServer(unittest.TestCase):
             (vid_dir / "manifest.json").write_text(
                 json.dumps(
                     {
-                        "video_id": "demoVid",
+                        "video_id": "demoVid1234",
                         "title": "Demo Video",
-                        "source_url": "https://www.youtube.com/watch?v=demoVid",
+                        "source_url": "https://www.youtube.com/watch?v=demoVid1234",
                         "extracted_duration_s": 2.0,
                         "frames": [
                             {"index": 1, "timestamp_s": 0.0, "timestamp": "00:00:00", "file": "frame_000001_00000s.jpg"},
@@ -106,25 +106,25 @@ class TestWebServer(unittest.TestCase):
                 # 2. List videos
                 with urlopen(f"{base_url}/api/videos") as r:
                     videos_resp = json.loads(r.read().decode("utf-8"))
-                    self.assertEqual(videos_resp["videos"][0]["video_id"], "demoVid")
+                    self.assertEqual(videos_resp["videos"][0]["video_id"], "demoVid1234")
                     self.assertFalse(videos_resp["videos"][0]["indexed"])
 
                 # 3. Text search (auto-indexes)
                 req = Request(
                     f"{base_url}/api/search/text",
-                    data=json.dumps({"video_id": "demoVid", "query": "smiling male", "top_k": 2}).encode("utf-8"),
+                    data=json.dumps({"video_id": "demoVid1234", "query": "smiling male", "top_k": 2}).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
                 with urlopen(req) as r:
                     txt_resp = json.loads(r.read().decode("utf-8"))
                     self.assertEqual(txt_resp["hits"][0]["timestamp_s"], 0.0)
-                    self.assertEqual(txt_resp["hits"][0]["image_url"], "/media/demoVid/frame_000001_00000s.jpg")
+                    self.assertEqual(txt_resp["hits"][0]["image_url"], "/media/demoVid1234/frame_000001_00000s.jpg")
 
                 # 4. Image search by existing frame
                 req_sim = Request(
                     f"{base_url}/api/search/image",
-                    data=json.dumps({"video_id": "demoVid", "frame_file": "frame_000002_00001s.jpg", "top_k": 1}).encode("utf-8"),
+                    data=json.dumps({"video_id": "demoVid1234", "frame_file": "frame_000002_00001s.jpg", "top_k": 1}).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
@@ -138,7 +138,7 @@ class TestWebServer(unittest.TestCase):
                 mp_body = (
                     f"--{boundary}\r\n"
                     'Content-Disposition: form-data; name="video_id"\r\n\r\n'
-                    "demoVid\r\n"
+                    "demoVid1234\r\n"
                     f"--{boundary}\r\n"
                     'Content-Disposition: form-data; name="top_k"\r\n\r\n'
                     "1\r\n"
@@ -156,11 +156,28 @@ class TestWebServer(unittest.TestCase):
                     up_resp = json.loads(r.read().decode("utf-8"))
                     self.assertEqual(up_resp["hits"][0]["timestamp_s"], 0.0)
 
-                # 6. Media serving + path traversal protection
-                with urlopen(f"{base_url}/media/demoVid/frame_000001_00000s.jpg") as r:
+                # 6. /api/ask with YouTube URL (reusing cached frames without re-extracting)
+                req_ask = Request(
+                    f"{base_url}/api/ask",
+                    data=json.dumps({
+                        "url": "https://www.youtube.com/watch?v=demoVid1234",
+                        "duration": "full",
+                        "query": "smiling male",
+                        "top_k": 2,
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req_ask) as r:
+                    ask_resp = json.loads(r.read().decode("utf-8"))
+                    self.assertEqual(ask_resp["video_id"], "demoVid1234")
+                    self.assertEqual(ask_resp["hits"][0]["timestamp_s"], 0.0)
+
+                # 7. Media serving + path traversal protection
+                with urlopen(f"{base_url}/media/demoVid1234/frame_000001_00000s.jpg") as r:
                     self.assertEqual(r.status, 200)
                 with self.assertRaises(HTTPError) as ctx:
-                    urlopen(f"{base_url}/media/demoVid/manifest.json")
+                    urlopen(f"{base_url}/media/demoVid1234/manifest.json")
                 self.assertEqual(ctx.exception.code, 403)
             finally:
                 server.shutdown()
