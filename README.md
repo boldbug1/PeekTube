@@ -3,7 +3,7 @@
   <h1>PeekTube</h1>
   <p><strong>Ctrl+F for YouTube videos.</strong></p>
   <p>
-    Extract 1-second frames from any YouTube link and search across timestamps using natural-language text or a reference image.
+    Extract 1-second frames from any YouTube link and search across timestamps using natural-language text (e.g. <code>"red apple"</code>) or a reference image.
   </p>
 
   <p>
@@ -87,16 +87,16 @@ yt-frames "https://www.youtube.com/watch?v=VIDEO_ID" --start 02:30 --duration 01
 ### 3. Search Extracted Frames (CLI)
 ```powershell
 # Search by text
-video-search text frames\VIDEO_ID "smiling male"
+video-search text frames\VIDEO_ID "red apple"
 
 # Return all matches above a score threshold
-video-search text frames\VIDEO_ID "smiling male" --min-score 0.14 --top-k 0
+video-search text frames\VIDEO_ID "red apple" --min-score 0.14 --top-k 0
 
 # Search by reference image
 video-search image frames\VIDEO_ID query.jpg
 
 # End-to-end from a YouTube URL (extracts if needed -> indexes -> searches)
-video-search ask "https://www.youtube.com/watch?v=VIDEO_ID" --text "smiling male"
+video-search ask "https://www.youtube.com/watch?v=VIDEO_ID" --text "red apple"
 video-search ask "https://www.youtube.com/watch?v=VIDEO_ID" --image query.jpg --duration 01:00
 ```
 
