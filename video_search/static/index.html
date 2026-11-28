@@ -3,61 +3,144 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VideoSearch — Frame Extractor &amp; Multimodal Search</title>
+  <title>VideoSearch</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">VS</span>
-        <div>
-          <h1 class="brand-title">VideoSearch</h1>
-          <p class="brand-subtitle">Search extracted YouTube frames by text or image</p>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Floating Vertical Pill Sidebar -->
+    <nav class="side-dock-wrap" aria-label="Input mode">
+      <div class="side-dock">
+        <button
+          type="button"
+          id="nav-text-btn"
+          class="dock-btn is-active"
+          aria-label="Text search"
+          aria-pressed="true"
+          title="Search by text"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            <path d="M8 10h.01M12 10h.01M16 10h.01"/>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          id="nav-image-btn"
+          class="dock-btn"
+          aria-label="Image search"
+          aria-pressed="false"
+          title="Search by image"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="m21 15-5-5L5 21"/>
+          </svg>
+        </button>
+
+        <div class="dock-divider" aria-hidden="true"></div>
+
+        <button
+          type="button"
+          id="nav-extract-btn"
+          class="dock-btn"
+          aria-label="Extract YouTube video"
+          title="Extract a YouTube video"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            <path d="M12 11v6M9 14h6"/>
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Minimal Focused Workspace -->
+    <main class="workspace">
+      <header class="minimal-bar">
+        <div class="video-picker">
+          <label for="video-select" class="visually-hidden">Video</label>
+          <select id="video-select" name="video_id" aria-label="Select video"></select>
         </div>
-      </div>
-      <div id="global-status" class="status-pill" role="status" aria-live="polite">Ready</div>
-    </div>
-  </header>
+        <span id="global-status" class="status-text" role="status" aria-live="polite">Ready</span>
+      </header>
 
-  <main class="container layout">
-    <!-- Video Selection & Extraction -->
-    <section class="card" aria-labelledby="library-heading">
-      <div class="card-header">
-        <h2 id="library-heading">1. Video Frames</h2>
-        <button type="button" id="refresh-videos-btn" class="btn btn-ghost btn-sm">Refresh</button>
-      </div>
-
-      <div class="library-bar">
-        <div class="field grow">
-          <label for="video-select">Extracted Video Folder</label>
-          <select id="video-select" name="video_id"></select>
-          <span id="video-meta" class="hint">Loading extracted folders…</span>
-        </div>
-        <button type="button" id="reindex-btn" class="btn btn-secondary">Build / Update Index</button>
-      </div>
-
-      <details class="extract-details">
-        <summary>+ Extract frames from a new YouTube link</summary>
-        <form id="extract-form" class="extract-form" novalidate>
-          <div class="field grow">
-            <label for="yt-url">YouTube URL <span aria-hidden="true">*</span></label>
+      <section class="search-stage" aria-label="Search frames">
+        <search>
+          <!-- Text Input -->
+          <form id="text-search-form" class="pill-form">
+            <label for="text-query" class="visually-hidden">Search frames by text</label>
             <input
-              type="url"
-              id="yt-url"
-              name="url"
-              placeholder="https://www.youtube.com/watch?v=..."
+              type="search"
+              id="text-query"
+              name="query"
+              placeholder="Describe a moment (e.g. smiling male)…"
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
-              enterkeyhint="next"
+              enterkeyhint="search"
               required
+              autofocus
             >
-            <span class="hint">Paste a full watch, youtu.be, or Shorts link</span>
-          </div>
+            <button type="submit" id="text-search-btn" class="btn btn-primary">Search</button>
+          </form>
 
-          <div class="field">
+          <!-- Image Input -->
+          <form id="image-search-form" class="image-form" hidden>
+            <label for="image-file" id="dropzone" class="dropzone">
+              <input type="file" id="image-file" name="file" accept="image/*" class="visually-hidden" required>
+              <div id="dropzone-empty" class="dropzone-empty">
+                <span>Drop an image here or <strong>browse</strong></span>
+              </div>
+              <div id="dropzone-preview" class="dropzone-preview" hidden>
+                <img id="query-thumb" src="" alt="Selected query image">
+                <span id="query-filename"></span>
+              </div>
+            </label>
+            <button type="submit" id="image-search-btn" class="btn btn-primary">Search</button>
+          </form>
+        </search>
+      </section>
+
+      <!-- Results -->
+      <section class="results-stage" aria-label="Search results">
+        <div id="spans-list" class="spans-list" hidden></div>
+        <div id="hits-grid" class="hits-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Extract YouTube Video Dialog -->
+  <dialog id="extract-dialog" closedby="any" aria-labelledby="extract-title">
+    <div class="dialog-shell">
+      <div class="dialog-header">
+        <h1 id="extract-title" class="dialog-title">Extract YouTube Video</h1>
+        <form method="dialog">
+          <button type="submit" value="close" class="btn btn-ghost btn-sm">Close</button>
+        </form>
+      </div>
+      <form id="extract-form" class="extract-form">
+        <div class="field">
+          <label for="yt-url">YouTube URL</label>
+          <input
+            type="url"
+            id="yt-url"
+            name="url"
+            placeholder="https://www.youtube.com/watch?v=..."
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            autofocus
+          >
+        </div>
+        <div class="field-row">
+          <div class="field grow">
             <label for="yt-duration">Duration</label>
             <input
               type="text"
@@ -67,147 +150,42 @@
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
-              enterkeyhint="done"
             >
-            <span class="hint">full, 60, or 01:30</span>
           </div>
-
-          <div class="field">
-            <label for="yt-height">Max Height</label>
+          <div class="field grow">
+            <label for="yt-height">Quality</label>
             <select id="yt-height" name="max_height">
-              <option value="144" selected>144p (Fastest)</option>
+              <option value="144" selected>144p (Fast)</option>
               <option value="360">360p</option>
               <option value="480">480p</option>
               <option value="720">720p</option>
             </select>
-            <span class="hint">Lower = faster</span>
           </div>
+        </div>
+        <button type="submit" id="extract-submit-btn" class="btn btn-primary">Extract &amp; Index</button>
+      </form>
+    </div>
+  </dialog>
 
-          <div class="field align-end">
-            <button type="submit" id="extract-submit-btn" class="btn btn-primary">Extract &amp; Index</button>
-          </div>
-        </form>
-      </details>
-    </section>
-
-    <!-- Multimodal Search -->
-    <section class="card" aria-labelledby="search-heading">
-      <h2 id="search-heading">2. Search Frames</h2>
-
-      <search>
-        <fieldset class="mode-fieldset">
-          <legend>Search mode</legend>
-          <div class="radio-row">
-            <div class="radio-option">
-              <input type="radio" id="mode-text" name="search_mode" value="text" checked>
-              <label for="mode-text">Text query</label>
-            </div>
-            <div class="radio-option">
-              <input type="radio" id="mode-image" name="search_mode" value="image">
-              <label for="mode-image">Image query</label>
-            </div>
-          </div>
-        </fieldset>
-
-        <!-- Text Search Form -->
-        <form id="text-search-form" class="search-form">
-          <div class="field grow">
-            <label for="text-query">Describe what you're looking for</label>
-            <input
-              type="search"
-              id="text-query"
-              name="query"
-              placeholder="e.g. smiling male, person holding phone, red car"
-              autocorrect="off"
-              autocapitalize="none"
-              spellcheck="false"
-              enterkeyhint="search"
-              required
-            >
-          </div>
-
-          <div class="field">
-            <label for="top-k-select">Results</label>
-            <select id="top-k-select" name="top_k">
-              <option value="6">Top 6</option>
-              <option value="12" selected>Top 12</option>
-              <option value="24">Top 24</option>
-              <option value="0">All</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="model-select">Model</label>
-            <select id="model-select" name="model">
-              <option value="siglip2" selected>SigLIP2 (Accurate)</option>
-              <option value="clip">CLIP (Faster)</option>
-            </select>
-          </div>
-
-          <div class="field align-end">
-            <button type="submit" id="text-search-btn" class="btn btn-primary">Search</button>
-          </div>
-        </form>
-
-        <!-- Image Search Form -->
-        <form id="image-search-form" class="search-form" hidden>
-          <div class="field grow">
-            <label for="image-file">Upload or drop a reference image</label>
-            <div id="dropzone" class="dropzone">
-              <input type="file" id="image-file" name="file" accept="image/*" required>
-              <div id="dropzone-preview" class="dropzone-preview" hidden>
-                <img id="query-thumb" src="" alt="Selected query image preview">
-                <span id="query-filename" class="hint"></span>
-              </div>
-              <span class="hint">Drop an image here or choose a file (JPG, PNG, WebP)</span>
-            </div>
-          </div>
-
-          <div class="field align-end">
-            <button type="submit" id="image-search-btn" class="btn btn-primary">Find Similar Frames</button>
-          </div>
-        </form>
-      </search>
-    </section>
-
-    <!-- Results -->
-    <section class="card" aria-labelledby="results-heading">
-      <div class="card-header">
-        <h2 id="results-heading">3. Results</h2>
-        <span id="results-summary" class="hint" role="status" aria-live="polite">
-          Run a text or image search to see matching timestamps and frames.
-        </span>
-      </div>
-
-      <div id="spans-container" class="spans-wrap" hidden>
-        <h3 class="subheading">Matched Time Spans</h3>
-        <div id="spans-list" class="spans-list"></div>
-      </div>
-
-      <div id="hits-grid" class="hits-grid"></div>
-    </section>
-  </main>
-
-  <!-- Native Modal Lightbox Preview -->
+  <!-- Frame Preview Lightbox -->
   <dialog id="preview-dialog" closedby="any" aria-labelledby="dialog-title">
     <div class="dialog-shell">
       <div class="dialog-header">
-        <h1 id="dialog-title" class="dialog-title">Frame Preview</h1>
+        <h1 id="dialog-title" class="dialog-title">Frame</h1>
         <form method="dialog">
           <button type="submit" value="close" class="btn btn-ghost btn-sm" autofocus>Close</button>
         </form>
       </div>
-
       <div class="dialog-body">
         <img id="dialog-img" src="" alt="Selected video frame">
         <div class="dialog-meta">
           <p id="dialog-info" class="dialog-info"></p>
           <div class="dialog-actions">
-            <button type="button" id="dialog-prev-btn" class="btn btn-secondary btn-sm">Previous</button>
-            <button type="button" id="dialog-next-btn" class="btn btn-secondary btn-sm">Next</button>
+            <button type="button" id="dialog-prev-btn" class="btn btn-ghost btn-sm">Prev</button>
+            <button type="button" id="dialog-next-btn" class="btn btn-ghost btn-sm">Next</button>
             <button type="button" id="dialog-similar-btn" class="btn btn-primary btn-sm">Find Similar</button>
             <a id="dialog-yt-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" hidden>
-              Open on YouTube
+              YouTube
             </a>
           </div>
         </div>
