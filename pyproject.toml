@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yt-frames"
+version = "0.1.0"
+description = "Fast YouTube 1-second frame extractor using yt-dlp and parallel FFmpeg workers"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "yt-dlp>=2026.11.0",
+    "fastembed>=0.9.0",
+    "numpy>=1.26.0",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+yt-frames = "yt_frames.cli:main"
+video-search = "video_search.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["yt_frames*", "video_search*"]
+
+[tool.setuptools.package-data]
+video_search = ["static/*"]

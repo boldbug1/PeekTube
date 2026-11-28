@@ -1,0 +1,19 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Extracted video frames and local search indexes
+frames/
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
