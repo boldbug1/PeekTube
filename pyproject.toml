@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "yt-frames"
 version = "0.1.0"
-description = "Fast YouTube 1-second frame extractor using yt-dlp and parallel FFmpeg workers"
+description = "PeekTube: Fast 1-second YouTube frame extractor and multimodal text/image search"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -21,6 +21,7 @@ dev = ["pytest>=8.0"]
 [project.scripts]
 yt-frames = "yt_frames.cli:main"
 video-search = "video_search.cli:main"
+peektube = "video_search.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["yt_frames*", "video_search*"]
