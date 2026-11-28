@@ -21,6 +21,14 @@
 
 ---
 
+## Screenshots
+
+| Text Search | Image Search |
+| :---: | :---: |
+| ![PeekTube Text Search](assets/screenshot-text.png) | ![PeekTube Image Search](assets/screenshot-image.png) |
+
+---
+
 ## Features
 
 - **Fast 1s Frame Extraction (`yt-frames`)**
